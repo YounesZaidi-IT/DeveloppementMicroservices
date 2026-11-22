@@ -1,13 +1,20 @@
+
+import logging
+
+import httpx
+import pybreaker
+
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import select
 
 from app.clients.vehicules import get_vehicule
 from app.db import SessionLocal
+from app.events.publisher import publier
 from app.models import Location
 from app.schemas import LocationCreate, LocationRead
-import httpx
-import pybreaker
 
+
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/locations", tags=["locations"])
 
 
@@ -65,11 +72,24 @@ async def creer(location: LocationCreate):
             date_fin=location.date_fin,
             tarif_par_jour=tarif_par_jour,
             prix_total=prix_total,
+            email=location.email,
         )
 
         session.add(nouvelle_location)
-
         await session.commit()
         await session.refresh(nouvelle_location)
+
+        try:
+            await publier(
+                "location.created",
+                {
+                    "location_id": nouvelle_location.id,
+                    "vehicule_id": nouvelle_location.vehicule_id,
+                    "total": nouvelle_location.prix_total,
+                    "email": nouvelle_location.email,
+                },
+            )
+        except Exception as e:
+            logger.warning("RabbitMQ indisponible : %s", e)
 
         return nouvelle_location

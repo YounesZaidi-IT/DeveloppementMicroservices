@@ -1,10 +1,9 @@
-# Orchestration du projet — complétée au fil des séances.
-# TP1 : vehicules + sa base démarrent tels quels.
-# TP4 : déclarez locations + db-locations sur le modèle du service vehicules.
-# TP6 : dé-commentez rabbitmq puis notifications.
-# TP7 : dé-commentez paiement.  TP8 : déclarez auth + db-auth.
+# Développement de Microservices — Location de véhicules
+# TP6 : RabbitMQ + Notifications
 
 services:
+
+  # ---- Service Vehicules ----------------------------------------
 
   vehicules:
     build: services/vehicules
@@ -37,12 +36,13 @@ services:
       timeout: 3s
       retries: 10
 
-  # ---- TP4 — locations + db-locations -----------------------------------
+  # ---- Service Locations ----------------------------------------
 
   locations:
     build: services/locations
     environment:
       DATABASE_URL: ${LOCATIONS_DATABASE_URL}
+      RABBITMQ_URL: ${RABBITMQ_URL}
     ports:
       - "8002:8000"
     depends_on:
@@ -69,28 +69,34 @@ services:
       timeout: 3s
       retries: 10
 
-  # ---- TP6 — dé-commentez : ----------------------------------------------
-  # rabbitmq:
-  #   image: rabbitmq:3-management
-  #   ports:
-  #     - "5672:5672"
-  #     - "15672:15672"
-  #   healthcheck:
-  #     test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
-  #     interval: 10s
-  #     timeout: 5s
-  #     retries: 10
-  #
-  # notifications:
-  #   build: services/notifications
-  #   environment:
-  #     RABBITMQ_URL: ${RABBITMQ_URL}
-  #   depends_on:
-  #     rabbitmq:
-  #       condition: service_healthy
-  #   restart: always
+  # ---- TP6 : RabbitMQ -------------------------------------------
 
-  # ---- TP7 — dé-commentez : ----------------------------------------------
+  rabbitmq:
+    image: rabbitmq:3-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # ---- TP6 : Notifications --------------------------------------
+
+  notifications:
+    build: services/notifications
+    environment:
+      RABBITMQ_URL: ${RABBITMQ_URL}
+    volumes:
+      - ./services/notifications:/srv
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    restart: always
+
+  # ---- TP7 : Paiement (à activer plus tard) ----------------------
+
   # paiement:
   #   build: services/paiement
   #   environment:
@@ -100,7 +106,7 @@ services:
   #       condition: service_healthy
   #   restart: always
 
-  # ---- TP8 — À vous : auth + db-auth (port conseillé : 8004:8000) --------
+  # ---- TP8 : Auth + db-auth (à ajouter plus tard) ----------------
 
 volumes:
   data-vehicules:

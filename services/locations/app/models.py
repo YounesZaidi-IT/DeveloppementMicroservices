@@ -1,3 +1,4 @@
+
 from datetime import date
 
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -17,3 +18,6 @@ class Location(Base):
     tarif_par_jour: Mapped[float]
     prix_total: Mapped[float]
     statut: Mapped[str] = mapped_column(default="CREEE")
+    email: Mapped[str] = mapped_column(
+        server_default="client@demo.shop"
+    )
