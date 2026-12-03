@@ -1,11 +1,32 @@
-"""Point d'entrée du service Vehicules — squelette fourni.
 
-Fonctionne dès le TP1 (route /health). Les routeurs que vous créerez au fil
-des TP sont branchés automatiquement s'ils existent (import défensif).
-"""
+import asyncio
+import os
+
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
-app = FastAPI(title="Service Vehicules")
+from app.consumer import arret, consommer
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    tache = None
+
+    if os.getenv("CONSOMMATEUR_ACTIF", "1") != "0":
+        tache = asyncio.create_task(consommer())
+
+    yield
+
+    if tache is not None:
+        arret.set()
+        tache.cancel()
+        await asyncio.gather(tache, return_exceptions=True)
+
+
+app = FastAPI(
+    title="Service Vehicules",
+    lifespan=lifespan,
+)
 
 
 @app.get("/health", tags=["monitoring"])
@@ -13,9 +34,8 @@ async def health():
     return {"status": "ok", "service": "vehicules"}
 
 
-# Le routeur métier (app/routes.py) est branché dès que vous le créez (TP2).
 try:
-    from app.routes import router  # noqa: E402
+    from app.routes import router
 
     app.include_router(router)
 except ImportError:

@@ -1,10 +1,4 @@
-"""Service Paiement (simulateur) — squelette (TP7).
 
-Consomme `stock.reserved` et simule un paiement :
-  - REFUSÉ si le total dépasse SEUIL_REFUS (1 000 par défaut)
-  - ACCEPTÉ sinon
-Vous complétez la publication du résultat (payment.processed / payment.failed).
-"""
 import asyncio
 import contextlib
 import json
@@ -13,47 +7,76 @@ import os
 
 import aio_pika
 
+from app.events.publisher import publier
+
+
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger("paiement")
 
-# Positionné à l'arrêt du service : la boucle de reconnexion s'interrompt proprement.
 arret = asyncio.Event()
 
-RABBITMQ_URL = os.environ.get("RABBITMQ_URL", "amqp://guest:guest@rabbitmq/")
-SEUIL_REFUS = float(os.environ.get("SEUIL_REFUS", "1000"))
+RABBITMQ_URL = os.getenv("RABBITMQ_URL", "amqp://guest:guest@rabbitmq/")
+SEUIL_REFUS = float(os.getenv("SEUIL_REFUS", "1000"))
 
 
 async def traiter(message: aio_pika.abc.AbstractIncomingMessage) -> None:
-    async with message.process():
+    async with message.process(requeue=True):
         evenement = json.loads(message.body)
-        total = float(evenement.get("total", 0))
+
+        location_id = evenement["location_id"]
+        total = float(evenement["total"])
+
         accepte = total <= SEUIL_REFUS
-        logger.info("paiement commande %s (total=%s) : %s",
-                    evenement.get("order_id"), total, "accepté" if accepte else "REFUSÉ")
-        # TODO (TP7) : publier le résultat sur l'exchange "events" :
-        #   - accepté → routing_key "payment.processed", payload {"order_id": ...}
-        #   - refusé  → routing_key "payment.failed",    payload {"order_id": ...}
-        # (réutilisez le publisher du TP6)
+
+        logger.info(
+            "Paiement location %s (total=%s) : %s",
+            location_id,
+            total,
+            "ACCEPTÉ" if accepte else "REFUSÉ",
+        )
+
+        await publier(
+            "payment.processed" if accepte else "payment.failed",
+            {"location_id": location_id},
+        )
 
 
 async def consommer() -> None:
     while not arret.is_set():
         try:
             connexion = await aio_pika.connect(RABBITMQ_URL)
+
             async with connexion:
                 canal = await connexion.channel()
-                exchange = await canal.declare_exchange("events", aio_pika.ExchangeType.TOPIC)
-                file = await canal.declare_queue("paiement", durable=True)
-                await file.bind(exchange, routing_key="stock.reserved")
-                logger.info("connecté à RabbitMQ, en attente de réservations…")
+
+                exchange = await canal.declare_exchange(
+                    "events",
+                    aio_pika.ExchangeType.TOPIC,
+                    durable=False,
+                )
+
+                file = await canal.declare_queue(
+                    "paiement",
+                    durable=True,
+                )
+
+                await file.bind(exchange, routing_key="vehicle.reserved")
+
+                logger.info("Consumer paiement connecté à RabbitMQ")
+
                 await file.consume(traiter)
-                # tourne jusqu'à l'arrêt du service ou la perte de la connexion
+
                 while not arret.is_set() and not connexion.is_closed:
                     with contextlib.suppress(asyncio.TimeoutError):
                         await asyncio.wait_for(arret.wait(), timeout=5)
+
         except asyncio.CancelledError:
             return
         except Exception as exc:
-            logger.warning("RabbitMQ injoignable (%s), nouvel essai dans 5 s", exc)
+            logger.warning(
+                "RabbitMQ indisponible : %s",
+                exc,
+            )
+
             with contextlib.suppress(asyncio.TimeoutError):
                 await asyncio.wait_for(arret.wait(), timeout=5)

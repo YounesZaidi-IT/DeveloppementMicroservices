@@ -80,11 +80,14 @@ async def creer(location: LocationCreate):
         await session.refresh(nouvelle_location)
 
         try:
+
             await publier(
                 "location.created",
                 {
                     "location_id": nouvelle_location.id,
                     "vehicule_id": nouvelle_location.vehicule_id,
+                    "date_debut": nouvelle_location.date_debut.isoformat(),
+                    "date_fin": nouvelle_location.date_fin.isoformat(),
                     "total": nouvelle_location.prix_total,
                     "email": nouvelle_location.email,
                 },

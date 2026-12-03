@@ -10,6 +10,7 @@ services:
     environment:
       DATABASE_URL: ${VEHICULES_DATABASE_URL}
       RABBITMQ_URL: ${RABBITMQ_URL}
+      #CONSOMMATEUR_ACTIF: "0"
     ports:
       - "8000:8000"
     depends_on:
@@ -97,14 +98,14 @@ services:
 
   # ---- TP7 : Paiement (à activer plus tard) ----------------------
 
-  # paiement:
-  #   build: services/paiement
-  #   environment:
-  #     RABBITMQ_URL: ${RABBITMQ_URL}
-  #   depends_on:
-  #     rabbitmq:
-  #       condition: service_healthy
-  #   restart: always
+  paiement:
+    build: services/paiement
+    environment:
+      RABBITMQ_URL: ${RABBITMQ_URL}
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    restart: always
 
   # ---- TP8 : Auth + db-auth (à ajouter plus tard) ----------------
 
