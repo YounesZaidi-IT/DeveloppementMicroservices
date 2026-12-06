@@ -28,7 +28,7 @@ async def _appel(client, url):
 async def get_vehicule(vehicule_id: int) -> dict | None:
     async with httpx.AsyncClient(
         base_url=VEHICULES_URL,
-        timeout=httpx.Timeout(1.0),
+        timeout=httpx.Timeout(5.0),
     ) as client:
 
         with breaker.calling():

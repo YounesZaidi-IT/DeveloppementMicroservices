@@ -1,27 +1,56 @@
-"""Sécurité du service — squelette à compléter au TP8.
 
-Fournit la dépendance `utilisateur_courant` à brancher sur les routes protégées :
-    user: dict = Depends(utilisateur_courant)
-"""
 import os
 
 import jwt
 from fastapi import Depends, HTTPException
-from fastapi.security import OAuth2PasswordBearer
-
-oauth2 = OAuth2PasswordBearer(tokenUrl="token")
-SECRET = os.environ.get("JWT_SECRET", "changez-moi-en-seance-8")
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 
-def utilisateur_courant(token: str = Depends(oauth2)) -> dict:
-    # TODO (TP8) : décoder le jeton avec jwt.decode(token, SECRET, algorithms=["HS256"])
-    # et renvoyer le payload ; lever HTTPException(401) si le jeton est expiré ou invalide.
-    raise HTTPException(status_code=501, detail="À implémenter au TP8")
+SECRET = os.environ["JWT_SECRET"]
+
+if len(SECRET) < 32:
+    raise RuntimeError("JWT_SECRET doit contenir au moins 32 caractères")
+
+bearer = HTTPBearer(auto_error=False)
+
+
+def utilisateur_courant(
+    creds: HTTPAuthorizationCredentials | None = Depends(bearer),
+) -> dict:
+    if creds is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Jeton requis",
+        )
+
+    try:
+        return jwt.decode(
+            creds.credentials,
+            SECRET,
+            algorithms=["HS256"],
+        )
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(
+            status_code=401,
+            detail="Jeton expiré",
+        )
+    except jwt.InvalidTokenError:
+        raise HTTPException(
+            status_code=401,
+            detail="Jeton invalide",
+        )
 
 
 def exiger_role(role: str):
-    # TODO (TP8) : renvoyer une dépendance qui vérifie user["role"] et lève 403 sinon.
-    def _verifier(user: dict = Depends(utilisateur_courant)) -> dict:
-        raise HTTPException(status_code=501, detail="À implémenter au TP8")
+    def _verifier(
+        user: dict = Depends(utilisateur_courant),
+    ) -> dict:
+        if user.get("role") != role:
+            raise HTTPException(
+                status_code=403,
+                detail="Accès interdit",
+            )
+
+        return user
 
     return _verifier

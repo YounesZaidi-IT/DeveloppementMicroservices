@@ -1,9 +1,11 @@
-from fastapi import APIRouter, HTTPException
+
+from fastapi import APIRouter, HTTPException, Depends
 from sqlalchemy import select
 
 from app.db import SessionLocal
 from app.models import Vehicule
 from app.schemas import VehiculeCreate, VehiculeRead
+from app.security import exiger_role
 
 
 router = APIRouter(prefix="/vehicules", tags=["vehicules"])
@@ -28,7 +30,10 @@ async def consulter(vehicule_id: int):
 
 
 @router.post("", response_model=VehiculeRead, status_code=201)
-async def creer(vehicule: VehiculeCreate):
+async def creer(
+    vehicule: VehiculeCreate,
+    user: dict = Depends(exiger_role("admin")),
+):
     async with SessionLocal() as session:
         nouveau = Vehicule(**vehicule.model_dump())
 
@@ -40,7 +45,11 @@ async def creer(vehicule: VehiculeCreate):
 
 
 @router.put("/{vehicule_id}", response_model=VehiculeRead)
-async def modifier(vehicule_id: int, vehicule: VehiculeCreate):
+async def modifier(
+    vehicule_id: int,
+    vehicule: VehiculeCreate,
+    user: dict = Depends(exiger_role("admin")),
+):
     async with SessionLocal() as session:
         existant = await session.get(Vehicule, vehicule_id)
 
@@ -58,7 +67,10 @@ async def modifier(vehicule_id: int, vehicule: VehiculeCreate):
 
 
 @router.delete("/{vehicule_id}", status_code=204)
-async def supprimer(vehicule_id: int):
+async def supprimer(
+    vehicule_id: int,
+    user: dict = Depends(exiger_role("admin")),
+):
     async with SessionLocal() as session:
         vehicule = await session.get(Vehicule, vehicule_id)
 

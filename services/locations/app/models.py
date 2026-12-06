@@ -25,9 +25,15 @@ class Location(Base):
     date_fin: Mapped[date]
     tarif_par_jour: Mapped[float]
     prix_total: Mapped[float]
+
     statut: Mapped[str] = mapped_column(
         default=StatutLocation.CREATED.value
     )
+
     email: Mapped[str] = mapped_column(
         server_default="client@demo.shop"
+    )
+
+    user_id: Mapped[int] = mapped_column(
+        server_default="0"
     )

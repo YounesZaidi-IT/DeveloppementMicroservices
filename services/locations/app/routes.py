@@ -4,7 +4,7 @@ import logging
 import httpx
 import pybreaker
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 
 from app.clients.vehicules import get_vehicule
@@ -12,6 +12,7 @@ from app.db import SessionLocal
 from app.events.publisher import publier
 from app.models import Location
 from app.schemas import LocationCreate, LocationRead
+from app.security import utilisateur_courant
 
 
 logger = logging.getLogger(__name__)
@@ -19,14 +20,24 @@ router = APIRouter(prefix="/locations", tags=["locations"])
 
 
 @router.get("", response_model=list[LocationRead])
-async def lister():
+async def lister(user: dict = Depends(utilisateur_courant)):
     async with SessionLocal() as session:
-        result = await session.execute(select(Location))
+        requete = select(Location)
+
+        if user["role"] != "admin":
+            requete = requete.where(
+                Location.user_id == int(user["sub"])
+            )
+
+        result = await session.execute(requete)
         return result.scalars().all()
 
 
 @router.get("/{location_id}", response_model=LocationRead)
-async def consulter(location_id: int):
+async def consulter(
+    location_id: int,
+    user: dict = Depends(utilisateur_courant),
+):
     async with SessionLocal() as session:
         location = await session.get(Location, location_id)
 
@@ -36,11 +47,23 @@ async def consulter(location_id: int):
                 detail="Location introuvable",
             )
 
+        if (
+            user["role"] != "admin"
+            and location.user_id != int(user["sub"])
+        ):
+            raise HTTPException(
+                status_code=404,
+                detail="Location introuvable",
+            )
+
         return location
 
 
 @router.post("", response_model=LocationRead, status_code=201)
-async def creer(location: LocationCreate):
+async def creer(
+    location: LocationCreate,
+    user: dict = Depends(utilisateur_courant),
+):
     try:
         vehicule = await get_vehicule(location.vehicule_id)
     except (httpx.HTTPError, pybreaker.CircuitBreakerError):
@@ -73,6 +96,7 @@ async def creer(location: LocationCreate):
             tarif_par_jour=tarif_par_jour,
             prix_total=prix_total,
             email=location.email,
+            user_id=int(user["sub"]),
         )
 
         session.add(nouvelle_location)
@@ -80,7 +104,6 @@ async def creer(location: LocationCreate):
         await session.refresh(nouvelle_location)
 
         try:
-
             await publier(
                 "location.created",
                 {

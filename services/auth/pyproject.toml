@@ -19,6 +19,7 @@ dependencies = [
     "aio-pika>=9.4",
     "pyjwt>=2.8",
     "passlib[bcrypt]>=1.7",
+    "bcrypt<4.1",
 ]
 
 [project.optional-dependencies]

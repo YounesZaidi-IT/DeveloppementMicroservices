@@ -10,6 +10,7 @@ services:
     environment:
       DATABASE_URL: ${VEHICULES_DATABASE_URL}
       RABBITMQ_URL: ${RABBITMQ_URL}
+      JWT_SECRET: ${JWT_SECRET}
       #CONSOMMATEUR_ACTIF: "0"
     ports:
       - "8000:8000"
@@ -44,6 +45,7 @@ services:
     environment:
       DATABASE_URL: ${LOCATIONS_DATABASE_URL}
       RABBITMQ_URL: ${RABBITMQ_URL}
+      JWT_SECRET: ${JWT_SECRET}
     ports:
       - "8002:8000"
     depends_on:
@@ -108,7 +110,40 @@ services:
     restart: always
 
   # ---- TP8 : Auth + db-auth (à ajouter plus tard) ----------------
+  auth:
+    build: services/auth
+    environment:
+      DATABASE_URL: ${AUTH_DATABASE_URL}
+      JWT_SECRET: ${JWT_SECRET}
+    ports:
+      - "8004:8000"
+    volumes:
+      - ./services/auth:/srv
+    depends_on:
+      db-auth:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: always
+
+  db-auth:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: auth
+    volumes:
+      - data-auth:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d auth"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
 volumes:
   data-vehicules:
   data-locations:
+  data-auth:
